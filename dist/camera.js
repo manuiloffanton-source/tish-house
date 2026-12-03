@@ -23,7 +23,7 @@
     uniform sampler2D photoA, photoB, depthA, depthB;
     uniform vec2 cropA, cropB, centerA, centerB, focusA, focusB;
     uniform vec2 pointer, metric;
-    uniform float t, travel;
+    uniform float t, travel, mood, time;
 
     // Invert the projected dolly for each pixel. Closer surfaces expand
     // and move laterally faster than the horizon.
@@ -31,13 +31,34 @@
       vec2 p = (uv - 0.5) * crop + center;
       vec2 q = p;
       float z = 0.0;
+      vec2 drift = vec2(sin(time * 0.45), cos(time * 0.35)) * 0.0014 * (0.3 + z);
       for (int i = 0; i < 3; i++) {
         z = texture2D(depths, q).r;
         float scale = 1.038 + distance * (0.54 + 0.72 * z);
-        vec2 shift = pointer * crop * (0.002 + 0.009 * z);
+        vec2 shift = pointer * crop * (0.002 + 0.009 * z) + drift * crop * (0.5 + 0.5 * z);
         q = focus + (p - focus) / scale + shift;
       }
       return vec3(q, z);
+    }
+
+    vec3 applyAtmosphere(vec3 color, float depthVal) {
+      // Morning mist (mood < 0): cool silver-blue highlights and gentle horizon haze
+      if (mood < 0.0) {
+        float m = clamp(-mood, 0.0, 1.0);
+        vec3 cooled = color * mix(vec3(1.0), vec3(0.92, 0.96, 1.02), m) + vec3(0.025, 0.032, 0.038) * m;
+        float haze = (1.0 - depthVal) * 0.22 * m;
+        color = mix(cooled, vec3(0.79, 0.85, 0.89), haze);
+      } else if (mood > 0.0) {
+        // Blue-hour twilight (mood > 0): cool exterior dusk while preserving warm interior firelight
+        float m = clamp(mood, 0.0, 1.0);
+        float warm = smoothstep(0.08, 0.35, color.r - color.b) * smoothstep(0.25, 0.75, color.r);
+        vec3 dusk = color * vec3(0.62, 0.70, 0.86) + vec3(0.26, 0.14, 0.04) * warm;
+        color = mix(color, dusk, m);
+      }
+      // Subtle cinematic edge vignette so hero typography remains crisp
+      vec2 centered = uv - 0.5;
+      float vig = 1.0 - dot(centered, centered) * 0.28;
+      return clamp(color * vig, 0.0, 1.0);
     }
 
     void main() {
@@ -45,7 +66,7 @@
       vec3 a = project(depthA, cropA, centerA, focusA, arrival * travel);
       vec3 first = texture2D(photoA, a.xy).rgb;
       if (t <= 0.42) {
-        gl_FragColor = vec4(first, 1.0);
+        gl_FragColor = vec4(applyAtmosphere(first, a.z), 1.0);
         return;
       }
 
@@ -57,7 +78,9 @@
       float reveal = smoothstep(edge, edge + 0.32, (t - 0.42) / 0.56);
       vec3 b = project(depthB, cropB, centerB, focusB, -0.02 * (1.0 - arrival));
       vec3 second = texture2D(photoB, b.xy).rgb;
-      gl_FragColor = vec4(mix(first, second, reveal), 1.0);
+      vec3 color = mix(first, second, reveal);
+      float depthVal = mix(a.z, b.z, reveal);
+      gl_FragColor = vec4(applyAtmosphere(color, depthVal), 1.0);
     }`;
 
   function createHouseCamera(canvas, { onReady } = {}) {
@@ -72,6 +95,8 @@
     let progress = 0;
     let px = 0;
     let py = 0;
+    let moodVal = 0;
+    let timeVal = 0;
     let imageAspects = [];
     let firstDraw = true;
     const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
@@ -159,6 +184,8 @@
       setView(Math.min(index + 1, views.length - 1), 'B', aspect);
       gl.uniform1f(locations.travel, views[index].travel);
       gl.uniform1f(locations.t, progress - index);
+      gl.uniform1f(locations.mood, moodVal);
+      gl.uniform1f(locations.time, timeVal);
       gl.uniform2f(locations.pointer, px, py);
       gl.uniform2f(locations.metric, Math.min(1, aspect), Math.min(1, 1 / aspect));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -202,7 +229,7 @@
         gl.enableVertexAttribArray(position);
         gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
         for (const name of ['cropA', 'cropB', 'centerA', 'centerB', 'focusA',
-          'focusB', 'pointer', 'metric', 't', 'travel']) {
+          'focusB', 'pointer', 'metric', 't', 'travel', 'mood', 'time']) {
           locations[name] = gl.getUniformLocation(program, name);
         }
         ['photoA', 'depthA', 'photoB', 'depthB'].forEach((name, unit) => {
@@ -232,10 +259,12 @@
     initialize();
 
     return {
-      render(value, pointerX = 0, pointerY = 0) {
+      render(value, pointerX = 0, pointerY = 0, moodValue = 0, elapsedSec = 0) {
         progress = clamp(Number.isFinite(value) ? value : 0, 0, views.length - 1);
         px = clamp(Number.isFinite(pointerX) ? pointerX : 0, -1, 1);
         py = clamp(Number.isFinite(pointerY) ? pointerY : 0, -1, 1);
+        moodVal = clamp(Number.isFinite(moodValue) ? moodValue : 0, -1, 1);
+        timeVal = Number.isFinite(elapsedSec) ? elapsedSec : 0;
         draw();
       },
       destroy() {

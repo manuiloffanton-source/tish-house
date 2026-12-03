@@ -1,9 +1,37 @@
 (() => {
   const rooms = [
-    { id: 'living', name: 'Гостиная-кухня', area: 62, description: 'Панорамные окна выходят к озеру. Из столовой можно выйти прямо на террасу.' },
-    { id: 'private', name: 'Приватная зона', area: 76, description: 'В тихом крыле две спальни, кабинет и ванная. Из кабинета за рабочим столом видно озеро.' },
-    { id: 'service', name: 'Вход и хозяйственные', area: 48, description: 'Прихожая со стороны леса, гостевой санузел, постирочная и кладовая при кухне.' },
-    { id: 'deck', name: 'Терраса', area: 48, description: 'Каменные плиты продолжают пол гостиной на открытом воздухе. Площадь террасы учитывается отдельно от площади дома.' }
+    {
+      id: 'living',
+      name: 'Гостиная-кухня',
+      area: 62,
+      tags: ['Высота 3,4 м', 'Панорама на озеро'],
+      scene: 2,
+      description: 'Панорамные окна выходят к озеру. Из столовой можно выйти прямо на террасу.'
+    },
+    {
+      id: 'private',
+      name: 'Приватная зона',
+      area: 76,
+      tags: ['2 спальни', 'Кабинет и ванная'],
+      scene: null,
+      description: 'В тихом крыле две спальни, кабинет и ванная. Из кабинета за рабочим столом видно озеро.'
+    },
+    {
+      id: 'service',
+      name: 'Вход и хозяйственные',
+      area: 48,
+      tags: ['Галерея со стороны леса', 'Постирочная'],
+      scene: 1,
+      description: 'Прихожая со стороны леса, гостевой санузел, постирочная и кладовая при кухне.'
+    },
+    {
+      id: 'deck',
+      name: 'Терраса',
+      area: 48,
+      tags: ['Под общим свесом', 'Известняк'],
+      scene: 3,
+      description: 'Каменные плиты продолжают пол гостиной на открытом воздухе. Площадь террасы учитывается отдельно от площади дома.'
+    }
   ];
 
   const bed = (x, y, width, height) => `
@@ -26,6 +54,15 @@
       <defs>
         <pattern id="fp-paving" width="60" height="52" patternUnits="userSpaceOnUse"><path d="M0 0H60M0 26H60M15 0V26M45 26V52" fill="none" stroke="#a3a18e" stroke-width=".9"/></pattern>
         <pattern id="fp-tile" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M0 14V0H14" fill="none" stroke="#a7a69a" stroke-width=".6"/></pattern>
+        <radialGradient id="fp-sun-glow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#f2ba6d" stop-opacity="0.95"/>
+          <stop offset="45%" stop-color="#e3a452" stop-opacity="0.38"/>
+          <stop offset="100%" stop-color="#e3a452" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="fp-light-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#e7b670" stop-opacity="0.34"/>
+          <stop offset="100%" stop-color="#e7b670" stop-opacity="0.02"/>
+        </linearGradient>
       </defs>
       <g class="fp-dim" aria-hidden="true">
         <path d="M74 66V40M714 66V40M67 48H722M69 53l10-10M709 53l10-10"/>
@@ -41,6 +78,14 @@
         <rect data-zone="living" x="74" y="180" width="474" height="209" />
         <rect data-zone="service" x="74" y="389" width="474" height="163" />
         <rect data-zone="private" x="548" y="180" width="326" height="372" />
+      </g>
+      <g class="fp-sun-layer" aria-hidden="true">
+        <path class="fp-sun-arc" d="M 885 335 A 420 265 0 0 1 65 335" fill="none" stroke="#c99b63" stroke-width="1.15" stroke-dasharray="4 6" opacity="0.55"/>
+        <polygon class="fp-sun-wash" id="fp-sun-wash" points="160,180 540,180 460,420 120,420" fill="url(#fp-light-grad)"/>
+        <g id="fp-sun-marker" transform="translate(180 200)">
+          <circle r="26" fill="url(#fp-sun-glow)"/>
+          <circle r="7.5" fill="#e5b36d" stroke="#fffaf1" stroke-width="1.5"/>
+        </g>
       </g>
       <g class="fp-details" aria-hidden="true">
         <path d="M74 180V60h640v120Z" fill="url(#fp-paving)" stroke="#858778" stroke-width="1.7"/>
@@ -94,25 +139,111 @@
       </g>
     </svg>`;
 
+  function formatHour(val) {
+    const h = Math.floor(val);
+    const m = Math.round((val - h) * 60);
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  }
+
+  function solarNote(val) {
+    if (val < 9.5) return 'Мягкий утренний свет скользит с востока в приватное крыло и кабинет.';
+    if (val < 13.5) return 'Солнце со стороны входа и сосен: тень от деревянного свеса держит гостиную в прохладе.';
+    if (val < 17) return 'Дневной свет наполняет внутренний дворик, а панорамное остекление остаётся без перегрева.';
+    return 'Золотой час: низкие западные лучи заходят прямо в гостиную и подсвечивают воду Байкала.';
+  }
+
   function mountPlan() {
     const root = document.getElementById('floorplan');
     if (!root || root.querySelector('.fp-layout')) return;
 
-    root.innerHTML = `<div class="fp-layout">
-      <div class="fp-map">${drawing}</div>
-      <div class="fp-key">
-        <div class="fp-total"><span>Внутренняя площадь</span><strong>186 <small>м²</small></strong></div>
-        <div class="fp-list">${rooms.map(room => `<div class="fp-item">
-          <button type="button" class="fp-button" data-room="${room.id}" aria-expanded="false" aria-controls="fp-note-${room.id}">
-            <span class="fp-swatch" aria-hidden="true"></span><span class="fp-name">${room.name}</span><span class="fp-area">${room.area} м²</span>
-          </button>
-          <p class="fp-note" id="fp-note-${room.id}" hidden>${room.description}</p>
-        </div>`).join('')}</div>
+    root.innerHTML = `
+      <div class="fp-toolbar">
+        <div class="fp-toggles" role="group" aria-label="Слои чертежа">
+          <button type="button" class="fp-pill is-on" data-layer="furniture" aria-pressed="true">Мебель</button>
+          <button type="button" class="fp-pill is-on" data-layer="dims" aria-pressed="true">Размеры</button>
+          <button type="button" class="fp-pill is-on" data-layer="sun" aria-pressed="true">Солнце</button>
+        </div>
+        <div class="fp-solar-bar" id="fp-solar-bar">
+          <label class="fp-solar-label" for="fp-sun-slider">
+            <span>Свет дня</span>
+            <strong id="fp-sun-time">18:30</strong>
+          </label>
+          <input id="fp-sun-slider" class="fp-solar-slider" type="range" min="6" max="21" step="0.25" value="18.5" aria-label="Время суток на плане">
+          <span class="fp-solar-note" id="fp-sun-note">${solarNote(18.5)}</span>
+        </div>
       </div>
-    </div>`;
+      <div class="fp-layout">
+        <div class="fp-map">
+          ${drawing}
+          <div class="fp-tooltip" id="fp-tooltip" hidden aria-hidden="true"></div>
+        </div>
+        <div class="fp-key">
+          <div class="fp-total">
+            <span>Внутренняя площадь</span>
+            <strong>186 <small>м²</small></strong>
+          </div>
+          <div class="fp-list">${rooms.map(room => `<div class="fp-item">
+            <button type="button" class="fp-button" data-room="${room.id}" aria-expanded="false" aria-controls="fp-note-${room.id}">
+              <span class="fp-swatch" aria-hidden="true"></span>
+              <span class="fp-name">${room.name}</span>
+              <span class="fp-area">${room.area} м²</span>
+            </button>
+            <div class="fp-note" id="fp-note-${room.id}" hidden>
+              <div class="fp-tags">${room.tags.map(tag => `<span>${tag}</span>`).join('')}</div>
+              <p>${room.description}</p>
+              ${room.scene !== null ? `<button type="button" class="fp-jump" data-jump-scene="${room.scene}">Посмотреть в прогулке →</button>` : ''}
+            </div>
+          </div>`).join('')}</div>
+        </div>
+      </div>`;
 
     const buttons = [...root.querySelectorAll('[data-room]')];
     const zones = [...root.querySelectorAll('[data-zone]')];
+    const layerButtons = [...root.querySelectorAll('[data-layer]')];
+    const solarSlider = root.querySelector('#fp-sun-slider');
+    const solarTime = root.querySelector('#fp-sun-time');
+    const solarText = root.querySelector('#fp-sun-note');
+    const solarBar = root.querySelector('#fp-solar-bar');
+    const sunMarker = root.querySelector('#fp-sun-marker');
+    const sunWash = root.querySelector('#fp-sun-wash');
+    const map = root.querySelector('.fp-map');
+    const tooltip = root.querySelector('#fp-tooltip');
+    const roomById = Object.fromEntries(rooms.map(r => [r.id, r]));
+
+    function updateSun(hour) {
+      const t = (hour - 6) / 15; // 0 (06:00 East) -> 1 (21:00 West)
+      const angle = Math.PI * (1 - t); // pi -> 0 along arc (East=right, South=bottom, West=left)
+      // Since North is UP (y=0), East is +x, South is +y, West is -x:
+      // At t=0 (East): cos(0)=1, sin(0)=0 -> x=885, y=335
+      // At t=0.5 (South): cos(pi/2)=0, sin(pi/2)=1 -> x=475, y=600
+      // At t=1 (West): cos(pi)=-1, sin(pi)=0 -> x=65, y=335
+      const phi = t * Math.PI;
+      const sx = 475 + Math.cos(phi) * 410;
+      const sy = 335 + Math.sin(phi) * 265;
+      sunMarker.setAttribute('transform', `translate(${sx.toFixed(1)} ${sy.toFixed(1)})`);
+
+      // Cast warm directional light polygon from sun side into the floorplan
+      const cx = 474, cy = 320;
+      const dx = (cx - sx), dy = (cy - sy);
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      const px = -uy, py = ux;
+      const entryX = cx - ux * 260;
+      const entryY = cy - uy * 170;
+      const farX = cx + ux * 240;
+      const farY = cy + uy * 150;
+      const p1 = `${(entryX + px * 170).toFixed(0)},${(entryY + py * 120).toFixed(0)}`;
+      const p2 = `${(entryX - px * 170).toFixed(0)},${(entryY - py * 120).toFixed(0)}`;
+      const p3 = `${(farX - px * 250).toFixed(0)},${(farY - py * 170).toFixed(0)}`;
+      const p4 = `${(farX + px * 250).toFixed(0)},${(farY + py * 170).toFixed(0)}`;
+      sunWash.setAttribute('points', `${p1} ${p2} ${p3} ${p4}`);
+      const warmth = 0.5 + 0.45 * Math.sin(phi);
+      sunWash.setAttribute('opacity', warmth.toFixed(2));
+
+      solarTime.textContent = formatHour(hour);
+      solarText.textContent = solarNote(hour);
+    }
+
     function selectRoom(id) {
       buttons.forEach(button => {
         const selected = id === button.dataset.room;
@@ -121,9 +252,62 @@
       });
       zones.forEach(zone => zone.classList.toggle('is-chosen', zone.dataset.zone === id));
     }
+
     buttons.forEach(button => button.addEventListener('click', () => selectRoom(button.dataset.room)));
-    zones.forEach(zone => zone.addEventListener('click', () => selectRoom(zone.dataset.zone)));
+    zones.forEach(zone => {
+      zone.addEventListener('click', () => selectRoom(zone.dataset.zone));
+      zone.addEventListener('pointerenter', () => {
+        const r = roomById[zone.dataset.zone];
+        if (!r) return;
+        tooltip.textContent = `${r.name} · ${r.area} м²`;
+        tooltip.hidden = false;
+      });
+      zone.addEventListener('pointermove', (e) => {
+        const rect = map.getBoundingClientRect();
+        tooltip.style.left = (e.clientX - rect.left) + 'px';
+        tooltip.style.top = (e.clientY - rect.top - 16) + 'px';
+      });
+      zone.addEventListener('pointerleave', () => {
+        tooltip.hidden = true;
+      });
+    });
+
+    root.querySelectorAll('[data-jump-scene]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const scene = Number(btn.dataset.jumpScene);
+        window.dispatchEvent(new CustomEvent('tish:jump-scene', { detail: { scene } }));
+      });
+    });
+
+    layerButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const layer = btn.dataset.layer;
+        const on = !btn.classList.contains('is-on');
+        btn.classList.toggle('is-on', on);
+        btn.setAttribute('aria-pressed', String(on));
+        root.classList.toggle('hide-' + layer, !on);
+        if (layer === 'sun') {
+          solarBar.classList.toggle('is-dimmed', !on);
+          solarSlider.disabled = !on;
+        }
+      });
+    });
+
+    solarSlider.addEventListener('input', () => updateSun(Number(solarSlider.value)));
+    updateSun(18.5);
     selectRoom(rooms[0].id);
+
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entries) => {
+        if (entries[0]?.isIntersecting) {
+          root.classList.add('is-drawn');
+          io.disconnect();
+        }
+      }, { threshold: 0.2 });
+      io.observe(root);
+    } else {
+      root.classList.add('is-drawn');
+    }
   }
 
   if (document.readyState === 'loading') {
